@@ -59,7 +59,14 @@ const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) =>
   Array.from(scope.querySelectorAll(selector));
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+
 function formatDate(dateValue) {
+  if (!Number.isFinite(new Date(dateValue).getTime())) return "Unknown date";
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -67,7 +74,12 @@ function formatDate(dateValue) {
 }
 
 function getRegistrations() {
-  return JSON.parse(localStorage.getItem(STORAGE_KEYS.registrations) || "[]");
+  try {
+    const records = JSON.parse(localStorage.getItem(STORAGE_KEYS.registrations) || "[]");
+    return Array.isArray(records) ? records.filter(record => record && typeof record === "object") : [];
+  } catch {
+    return [];
+  }
 }
 
 function saveRegistrations(registrations) {
@@ -305,7 +317,7 @@ function setupRegistrationForm() {
       setError("college", "College name is required.");
       valid = false;
     }
-    if (!data.eventId) {
+    if (!findEvent(data.eventId)) {
       setError("eventId", "Select an event.");
       valid = false;
     }
@@ -338,6 +350,12 @@ function setupRegistrationForm() {
     };
 
     const registrations = getRegistrations();
+    if (registrations.some(item => item.eventId === registration.eventId &&
+      String(item.email).toLowerCase() === registration.email.toLowerCase())) {
+      message.className = "form-message error-message";
+      message.textContent = "This email is already registered for this event.";
+      return;
+    }
     registrations.push(registration);
     saveRegistrations(registrations);
     sessionStorage.setItem("lastRegistration", JSON.stringify(registration));
@@ -355,6 +373,7 @@ function setupRegistrationForm() {
 function getCountdownText(eventDate) {
   const difference = new Date(eventDate).getTime() - Date.now();
 
+  if (!Number.isFinite(difference)) return "Date unavailable";
   if (difference <= 0) {
     return "Event started";
   }
@@ -425,10 +444,10 @@ function setupDashboard() {
         <article class="dashboard-item">
           <div>
             <h3>${eventName}</h3>
-            <p><strong>Participant:</strong> ${registration.fullName} · <strong>College:</strong> ${registration.college}</p>
-            <p><strong>Event date:</strong> ${formatDate(eventDate)} · <strong>Registered:</strong> ${registration.date}</p>
+            <p><strong>Participant:</strong> ${escapeHtml(registration.fullName)} · <strong>College:</strong> ${escapeHtml(registration.college)}</p>
+            <p><strong>Event date:</strong> ${formatDate(eventDate)} · <strong>Registered:</strong> ${escapeHtml(registration.date)}</p>
           </div>
-          <div class="countdown" data-countdown="${eventDate}">${getCountdownText(eventDate)}</div>
+          <div class="countdown" data-countdown="${escapeHtml(eventDate)}">${getCountdownText(eventDate)}</div>
         </article>
       `;
       })
